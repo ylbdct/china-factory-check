@@ -36,6 +36,10 @@ python3 factory_check.py --interactive --lang zh
 python3 factory_check.py --answers examples/answers.json \
     --supplier "Example Factory Co." --report report.md
 
+# Print machine-readable JSON to stdout (can also be combined with --report)
+python3 factory_check.py --answers examples/answers.json \
+    --supplier "Example Factory Co." --json
+
 # See it work with example answers
 python3 factory_check.py --example
 ```
@@ -66,6 +70,8 @@ means unverified.
 
 ```bash
 python3 -m pytest tests/
+# or with the standard library runner:
+python3 -m unittest discover tests
 ```
 
 ## Contributing

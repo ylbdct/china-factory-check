@@ -9,6 +9,7 @@ you can attach to a purchase order.
 Usage:
     python3 factory_check.py --interactive
     python3 factory_check.py --answers answers.json --report report.md
+    python3 factory_check.py --answers answers.json --supplier "Example Factory Co." --json
     python3 factory_check.py --example
 """
 
@@ -67,7 +68,25 @@ class Result:
 
 
 def evaluate(answers: dict) -> Result:
-    """answers: {check_id: bool}. Missing answers count as failed."""
+    """answers: {check_id: bool}. Missing answers count as failed.
+
+    Values must be real booleans. A string like "false" is truthy in
+    Python, so accepting it would silently mark a failed check as
+    passed and inflate the score -- the dangerous direction for a
+    scam-checking tool. Reject it loudly instead.
+    """
+    if not isinstance(answers, dict):
+        raise ValueError(
+            f"answers must be a JSON object of check_id: true/false, "
+            f"got {type(answers).__name__}"
+        )
+    known = {c[0] for c in CHECKS}
+    bad = [k for k, v in answers.items() if k in known and type(v) is not bool]
+    if bad:
+        raise ValueError(
+            "answers values must be true/false (not strings or numbers) "
+            f"for: {', '.join(sorted(bad))}"
+        )
     earned = 0
     passed, failed = [], []
     for cid, q_en, q_zh, weight, note in CHECKS:
@@ -107,6 +126,26 @@ def render_report(result: Result, supplier: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_json(result: Result, supplier: str = "") -> str:
+    passed_ids = {cid for cid, *_ in result.passed}
+    payload = {
+        "supplier": supplier,
+        "score": result.score,
+        "verdict": result.grade,
+        "checks": [
+            {
+                "id": cid,
+                "question": q_en,
+                "weight": weight,
+                "passed": cid in passed_ids,
+                "note": note,
+            }
+            for cid, q_en, _q_zh, weight, note in CHECKS
+        ],
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False)
+
+
 def ask_interactive(lang: str = "en") -> dict:
     answers = {}
     for cid, q_en, q_zh, weight, note in CHECKS:
@@ -144,23 +183,45 @@ def main(argv=None) -> int:
     p.add_argument("--answers", help="JSON file: {check_id: true/false}")
     p.add_argument("--supplier", default="", help="supplier name for the report title")
     p.add_argument("--report", help="write Markdown report to this path")
+    p.add_argument("--json", action="store_true", help="print machine-readable JSON to stdout")
     p.add_argument("--example", action="store_true", help="run with example answers")
     args = p.parse_args(argv)
 
     if args.example:
         answers = EXAMPLE_ANSWERS
     elif args.answers:
-        with open(args.answers, encoding="utf-8") as f:
-            answers = json.load(f)
+        try:
+            with open(args.answers, encoding="utf-8") as f:
+                answers = json.load(f)
+        except OSError as e:
+            print(f"error: cannot read answers file: {e}", file=sys.stderr)
+            return 2
+        except json.JSONDecodeError as e:
+            print(f"error: answers file is not valid JSON: {e}", file=sys.stderr)
+            return 2
     elif args.interactive:
         answers = ask_interactive(args.lang)
     else:
         p.print_help()
         return 2
 
-    result = evaluate(answers)
+    if isinstance(answers, dict):
+        unknown = sorted(set(answers) - {c[0] for c in CHECKS})
+        if unknown:
+            print(
+                f"warning: ignoring unknown check ids: {', '.join(unknown)}",
+                file=sys.stderr,
+            )
+    try:
+        result = evaluate(answers)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     report = render_report(result, args.supplier)
-    print(report)
+    if args.json:
+        print(render_json(result, args.supplier))
+    else:
+        print(report)
     if args.report:
         with open(args.report, "w", encoding="utf-8") as f:
             f.write(report)
