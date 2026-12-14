@@ -40,6 +40,10 @@ python3 factory_check.py --answers examples/answers.json \
 python3 factory_check.py --answers examples/answers.json \
     --supplier "Example Factory Co." --json
 
+# Gate a script/CI step on the score: exit 1 if below the threshold
+python3 factory_check.py --answers examples/answers.json --fail-under 65
+echo $?   # 0 = at/above threshold, 1 = below, 2 = usage/input error
+
 # See it work with example answers
 python3 factory_check.py --example
 ```

@@ -10,6 +10,7 @@ Usage:
     python3 factory_check.py --interactive
     python3 factory_check.py --answers answers.json --report report.md
     python3 factory_check.py --answers answers.json --supplier "Example Factory Co." --json
+    python3 factory_check.py --answers answers.json --fail-under 65
     python3 factory_check.py --example
 """
 
@@ -184,8 +185,13 @@ def main(argv=None) -> int:
     p.add_argument("--supplier", default="", help="supplier name for the report title")
     p.add_argument("--report", help="write Markdown report to this path")
     p.add_argument("--json", action="store_true", help="print machine-readable JSON to stdout")
+    p.add_argument("--fail-under", type=int, metavar="SCORE",
+                   help="exit 1 if the score is below SCORE (0-100); "
+                        "for scripts/CI gating a payment on the result")
     p.add_argument("--example", action="store_true", help="run with example answers")
     args = p.parse_args(argv)
+    if args.fail_under is not None and not 0 <= args.fail_under <= 100:
+        p.error("--fail-under must be between 0 and 100")
 
     if args.example:
         answers = EXAMPLE_ANSWERS
@@ -226,6 +232,10 @@ def main(argv=None) -> int:
         with open(args.report, "w", encoding="utf-8") as f:
             f.write(report)
         print(f"Report written to {args.report}", file=sys.stderr)
+    if args.fail_under is not None and result.score < args.fail_under:
+        print(f"score {result.score} is below --fail-under {args.fail_under}",
+              file=sys.stderr)
+        return 1
     return 0
 
 

@@ -131,6 +131,27 @@ class TestFactoryCheck(unittest.TestCase):
                 rc = main(["--answers", os.path.join(tmpdir, "missing.json")])
             self.assertEqual(rc, 2)
 
+    def test_fail_under_exit_codes(self):
+        # Example answers score 75: passes a 65 gate, fails an 85 gate.
+        score = evaluate(EXAMPLE_ANSWERS).score
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--example", "--fail-under", str(score)]), 0)
+            self.assertEqual(main(["--example", "--fail-under", "0"]), 0)
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(stderr):
+            rc = main(["--example", "--fail-under", str(score + 1)])
+        self.assertEqual(rc, 1)
+        self.assertIn("below --fail-under", stderr.getvalue())
+
+    def test_fail_under_out_of_range_is_usage_error(self):
+        for bad in ("-1", "101"):
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    main(["--example", "--fail-under", bad])
+            self.assertEqual(ctx.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
